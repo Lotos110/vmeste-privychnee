@@ -2,3 +2,18 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+
+# Локальные данные и секреты: в репозиторий не попадают.
+# (Раньше сюда по ошибке попали файл базы с чужим аккаунтом и фото профиля.)
+*.db
+*.sqlite3
+.env
+.dev-secret-key
+backend/media/avatars/
+
+# Служебное
+*.egg-info/
+.venv/
+venv/
+mobile/build/
+mobile/storage/
