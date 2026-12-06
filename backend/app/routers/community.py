@@ -7,8 +7,9 @@
 
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.deps import DB, CurrentUser
@@ -34,7 +35,7 @@ from app.schemas.community import (
 from app.schemas.user import PersonOut
 from app.services import moderation, timeutil
 from app.services.age import ACCESS_MESSAGES, AgeGroup, age_group, community_access
-from app.services.people import person_out
+from app.services.people import blocked_ids, person_out
 
 router = APIRouter(tags=["community"])
 
@@ -51,16 +52,6 @@ def gate(user: User) -> AgeGroup:
     if access != "ok":
         raise HTTPException(status_code=403, detail=ACCESS_MESSAGES[access])
     return age_group(user)  # type: ignore[return-value]
-
-
-def blocked_ids(db: Session, user_id: int) -> set[int]:
-    """Те, кого заблокировал человек, и те, кто заблокировал его: друг друга они не видят."""
-    rows = db.execute(
-        select(UserBlock.blocker_id, UserBlock.blocked_id).where(
-            or_(UserBlock.blocker_id == user_id, UserBlock.blocked_id == user_id)
-        )
-    ).all()
-    return {b if a == user_id else a for a, b in rows}
 
 
 def _post_out(post: PartnerPost, responded: bool = False) -> PostOut:
@@ -97,7 +88,7 @@ def feed(
     db: DB,
     template_id: int | None = None,
     time_pref: str | None = None,
-    offset: int = 0,
+    offset: int = Query(default=0, ge=0, le=10_000),
 ):
     group = gate(user)
     query = (
@@ -120,7 +111,7 @@ def feed(
         query = query.where(PartnerPost.time_pref.in_([time_pref, "any"]))
     posts = db.scalars(
         query.order_by(PartnerPost.created_at.desc(), PartnerPost.id.desc())
-        .offset(max(offset, 0))
+        .offset(offset)
         .limit(FEED_LIMIT)
     ).all()
     responded = set(
@@ -273,7 +264,11 @@ def respond(post_id: int, data: ResponseIn, user: CurrentUser, db: DB):
             text=f"Откликнулся на «{post.topic}»: {data.text}"[:200],
         )
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:  # двойное нажатие: соседний запрос уже сохранил этот отклик
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Вы уже откликнулись на это объявление") from None
     return Response(status_code=201)
 
 

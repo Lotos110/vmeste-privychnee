@@ -1,11 +1,12 @@
 from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from app import ratelimit
 from app.deps import DB, CurrentUser
 from app.models import Friendship, User
 from app.schemas.user import FriendCodeIn, FriendRequestOut, FriendsOut
-from app.services.people import normalize_code, person_out
+from app.services.people import is_blocked_pair, normalize_code, person_out
 
 router = APIRouter(prefix="/friends", tags=["friends"])
 
@@ -45,7 +46,8 @@ def add_by_code(data: FriendCodeIn, user: CurrentUser, db: DB):
     ratelimit.code_limiter.hit(f"code:{user.id}")
     code = normalize_code(data.code)
     other = db.scalar(select(User).where(User.friend_code == code))
-    if other is None or other.is_banned:
+    # заблокированному человеку код «не подходит»: он не должен узнать, что его заблокировали
+    if other is None or other.is_banned or is_blocked_pair(db, user.id, other.id):
         raise HTTPException(status_code=404, detail="Пользователь с таким кодом не найден")
     if other.id == user.id:
         raise HTTPException(status_code=400, detail="Это ваш собственный код")
@@ -61,7 +63,12 @@ def add_by_code(data: FriendCodeIn, user: CurrentUser, db: DB):
         status = "accepted"
     else:
         status = "pending"
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:  # двойное нажатие: такая заявка уже сохранена соседним запросом
+        db.rollback()
+        existing = db.scalar(select(Friendship).where(_between(user.id, other.id)))
+        status = "accepted" if existing is not None and existing.status == "accepted" else "pending"
     return FriendRequestOut(status=status, person=person_out(other))
 
 

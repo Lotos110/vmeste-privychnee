@@ -3,7 +3,8 @@ import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.deps import DB, CurrentUser
@@ -29,12 +30,14 @@ from app.services.habits import (
     serialize_habits,
     user_habits,
 )
-from app.services.people import friend_ids, person_out
+from app.services.people import blocked_ids, friend_ids, is_blocked_pair, person_out
 
 router = APIRouter(tags=["habits"])
 
 MAX_BACKFILL_DAYS = 7
-MAX_NUDGES_PER_DAY = 10
+MAX_NUDGES_PER_DAY = 10  # на одну привычку
+MAX_MESSAGES_PER_DAY = 60  # всего от одного человека: приглашения и поддержка вместе
+MAX_INVITES_PER_FRIEND_PER_DAY = 3  # один и тот же друг в одну и ту же привычку
 
 
 # ---------- шаблоны ----------
@@ -80,6 +83,8 @@ def create_habit(data: HabitCreate, user: CurrentUser, db: DB):
     invited_ids = {fid for fid in data.invite_friend_ids if fid != user.id}
     if not invited_ids <= friend_ids(db, user.id):
         raise HTTPException(status_code=400, detail="Приглашать можно только друзей")
+    if invited_ids:
+        _ensure_message_quota(db, user, len(invited_ids))
 
     habit = Habit(
         creator_id=user.id,
@@ -106,6 +111,16 @@ def create_habit(data: HabitCreate, user: CurrentUser, db: DB):
         db.add(_invite_nudge(habit, user.id, friend_id))
     db.commit()
     return serialize_habit(db, user, habit)
+
+
+def _ensure_message_quota(db, user, extra: int = 1) -> None:
+    """Защита от рассылки: приглашения и сообщения напарникам не чаще MAX_MESSAGES_PER_DAY в сутки."""
+    since = timeutil.utcnow() - timedelta(hours=24)
+    sent = db.scalar(
+        select(func.count()).select_from(Nudge).where(Nudge.from_user == user.id, Nudge.created_at >= since)
+    )
+    if (sent or 0) + extra > MAX_MESSAGES_PER_DAY:
+        raise HTTPException(status_code=429, detail="Сегодня достаточно сообщений, попробуйте завтра")
 
 
 def _invite_nudge(habit: Habit, from_user: int, to_user: int) -> Nudge:
@@ -175,6 +190,18 @@ def invite_friend(habit_id: int, data: InviteIn, user: CurrentUser, db: DB):
     existing = db.get(HabitMember, (habit.id, data.friend_id))
     if existing is not None and existing.status in ("active", "invited"):
         raise HTTPException(status_code=409, detail="Друг уже участвует или приглашён")
+    if existing is not None:  # звали уже, человек отказался или вышел: позвать снова можно, но не бесконечно
+        recently = db.scalar(
+            select(func.count()).select_from(Nudge).where(
+                Nudge.habit_id == habit.id,
+                Nudge.from_user == user.id,
+                Nudge.to_user == data.friend_id,
+                Nudge.created_at >= timeutil.utcnow() - timedelta(hours=24),
+            )
+        )
+        if (recently or 0) >= MAX_INVITES_PER_FRIEND_PER_DAY:
+            raise HTTPException(status_code=429, detail="Вы уже несколько раз звали этого человека. Подождите до завтра")
+    _ensure_message_quota(db, user)
     if existing is None:
         db.add(HabitMember(habit_id=habit.id, user_id=data.friend_id, status="invited"))
     else:
@@ -211,8 +238,9 @@ def send_nudge(habit_id: int, data: NudgeIn, user: CurrentUser, db: DB):
     if data.to_user_id == user.id:
         raise HTTPException(status_code=400, detail="Напарнику, а не себе")
     target = db.get(HabitMember, (habit.id, data.to_user_id))
-    if target is None or target.status != "active":
+    if target is None or target.status != "active" or is_blocked_pair(db, user.id, data.to_user_id):
         raise HTTPException(status_code=404, detail="Напарник не найден")
+    _ensure_message_quota(db, user)
     since = timeutil.utcnow() - timedelta(hours=24)
     sent = db.scalar(
         select(func.count())
@@ -236,9 +264,12 @@ def send_nudge(habit_id: int, data: NudgeIn, user: CurrentUser, db: DB):
 
 @router.get("/nudges", response_model=list[NudgeOut])
 def list_nudges(user: CurrentUser, db: DB):
+    query = select(Nudge).where(Nudge.to_user == user.id)
+    hidden = blocked_ids(db, user.id)
+    if hidden:  # сообщения заблокированных (в том числе присланные до блокировки) не показываем
+        query = query.where(or_(Nudge.from_user.is_(None), Nudge.from_user.not_in(hidden)))
     nudges = db.scalars(
-        select(Nudge)
-        .where(Nudge.to_user == user.id)
+        query
         .options(selectinload(Nudge.habit), selectinload(Nudge.sender))
         .order_by(Nudge.created_at.desc(), Nudge.id.desc())
         .limit(50)
@@ -271,6 +302,16 @@ def mark_nudges_read(user: CurrentUser, db: DB):
 # ---------- отметки ----------
 
 
+def _change_check_in(row: CheckIn, status: str, reason: str | None) -> None:
+    """Меняет уже поставленную отметку. Если статус другой, это новая отметка: время создания
+    обновляем, иначе «срыв» за прошлый день можно было бы позже превратить в «выполнено» и накрутить рейтинг
+    (он засчитывает только отметки, поставленные в тот же день или на следующий)."""
+    if row.status != status:
+        row.created_at = timeutil.utcnow()
+    row.status = status
+    row.miss_reason = reason
+
+
 @router.post("/habits/{habit_id}/check-ins", response_model=HabitOut)
 def check_in(habit_id: int, data: CheckInIn, user: CurrentUser, db: DB):
     habit, member = get_member_or_404(db, habit_id, user)
@@ -300,9 +341,20 @@ def check_in(habit_id: int, data: CheckInIn, user: CurrentUser, db: DB):
             )
         )
     else:
-        row.status = data.status
-        row.miss_reason = reason
-    db.flush()
+        _change_check_in(row, data.status, reason)
+    try:
+        db.flush()
+    except IntegrityError:  # двойное нажатие: соседний запрос уже создал отметку за этот день
+        db.rollback()
+        row = db.scalar(
+            select(CheckIn).where(
+                CheckIn.habit_id == habit.id, CheckIn.user_id == user.id, CheckIn.local_date == day
+            )
+        )
+        if row is None:
+            raise
+        _change_check_in(row, data.status, reason)
+        db.flush()
     refresh_member_cache(db, habit, member, user)
     db.commit()
     return serialize_habit(db, user, habit)

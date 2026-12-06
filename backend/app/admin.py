@@ -4,15 +4,31 @@
 несовместимая версия), сервер всё равно запускается, а в журнале будет предупреждение.
 """
 
+import hashlib
 import hmac
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
+from app import ratelimit
 from app.config import get_settings
 from app.db import engine
 
 log = logging.getLogger(__name__)
+
+
+def admin_login_allowed(ip: str) -> bool:
+    """Не больше 10 попыток входа в админку за 15 минут с одного адреса: пароль нельзя подбирать."""
+    try:
+        ratelimit.admin_login_limiter.hit(f"admin:{ip}")
+    except HTTPException:
+        return False
+    return True
+
+
+def admin_session_key(secret_key: str) -> str:
+    """Отдельный ключ для cookie админки: ключ подписи токенов API здесь не используем."""
+    return hashlib.sha256(f"vmeste-admin-session:{secret_key}".encode()).hexdigest()
 
 
 def setup_admin(app: FastAPI) -> None:
@@ -29,6 +45,8 @@ def setup_admin(app: FastAPI) -> None:
 
         class AdminAuth(AuthenticationBackend):
             async def login(self, request: Request) -> bool:
+                if not admin_login_allowed(request.client.host if request.client else "unknown"):
+                    return False
                 form = await request.form()
                 # сравниваем байты: compare_digest для str падает на не-ASCII символах
                 ok_user = hmac.compare_digest(
@@ -121,7 +139,7 @@ def setup_admin(app: FastAPI) -> None:
         admin = Admin(
             app,
             engine,
-            authentication_backend=AdminAuth(secret_key=settings.secret_key),
+            authentication_backend=AdminAuth(secret_key=admin_session_key(settings.secret_key)),
             title="Вместе привычнее",
         )
         admin.add_view(ArticleAdmin)

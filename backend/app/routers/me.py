@@ -15,6 +15,9 @@ from app.services.people import build_me
 router = APIRouter(prefix="/me", tags=["profile"])
 
 AVATAR_SIZE = 512
+# Файл в 5 МБ может «раскрыться» в сотни мегабайт памяти (картинка 10000×10000 из одного цвета весит
+# почти ничего), поэтому размер в пикселях проверяем до разбора. Обычное фото с телефона — 12–16 Мпикс.
+MAX_AVATAR_PIXELS = 25_000_000
 
 
 def _avatars_dir() -> Path:
@@ -59,6 +62,9 @@ def upload_avatar(file: UploadFile, user: CurrentUser, db: DB):
         raise HTTPException(status_code=413, detail="Файл слишком большой")
     try:
         image = Image.open(io.BytesIO(raw))
+        if image.width * image.height > MAX_AVATAR_PIXELS:
+            raise HTTPException(status_code=400, detail="Изображение слишком большое: выберите фото поменьше")
+        image.draft("RGB", (AVATAR_SIZE * 2, AVATAR_SIZE * 2))  # JPEG раскрываем сразу в уменьшенном виде
         image.load()
         image = ImageOps.exif_transpose(image)
         image = ImageOps.fit(image.convert("RGB"), (AVATAR_SIZE, AVATAR_SIZE))

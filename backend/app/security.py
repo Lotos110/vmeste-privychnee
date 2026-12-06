@@ -66,7 +66,12 @@ def create_token(user_id: int, token_type: str, token_version: int) -> str:
 def decode_token(token: str, expected_type: str) -> dict | None:
     """Возвращает payload или None, если токен неверный, просрочен или другого типа."""
     try:
-        payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGORITHM])
+        payload = jwt.decode(
+            token,
+            get_settings().secret_key,
+            algorithms=[ALGORITHM],
+            options={"require": ["exp", "sub", "type"]},  # токен без срока действия не принимаем
+        )
     except jwt.PyJWTError:
         return None
     if payload.get("type") != expected_type:

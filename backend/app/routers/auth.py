@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app import ratelimit
 from app.deps import DB, CurrentUser
@@ -61,7 +62,11 @@ def register(data: RegisterIn, db: DB):
     )
     recovery_code = _issue_recovery_code(user)
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:  # двойное нажатие: такой email успел зарегистрировать соседний запрос
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Этот email уже зарегистрирован") from None
     return _token_response(db, user, recovery_code)
 
 
@@ -71,9 +76,12 @@ def register(data: RegisterIn, db: DB):
     dependencies=[Depends(ratelimit.login_limiter.by_ip("login"))],
 )
 def login(data: LoginIn, db: DB):
-    user = db.scalar(select(User).where(User.email == data.email.lower()))
+    email = data.email.lower()
+    ratelimit.login_email_limiter.check(email)  # пока лимит неудач исчерпан, не принимаем даже верный пароль
+    user = db.scalar(select(User).where(User.email == email))
     password_ok = verify_password(data.password, user.password_hash if user else None)
     if user is None or not password_ok:
+        ratelimit.login_email_limiter.record(email)
         raise HTTPException(status_code=401, detail="Неверный email или пароль")
     if user.is_banned:
         raise HTTPException(status_code=403, detail="Аккаунт заблокирован")

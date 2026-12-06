@@ -8,7 +8,8 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.admin import setup_admin
@@ -50,12 +51,27 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    docs = settings.docs_enabled  # на боевом сервере описание API наружу не отдаём
     app = FastAPI(
         title="Вместе привычнее — API",
         version="0.1.0",
         description="Сервер социального трекера привычек (MVP).",
         lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
+
+    # Самый большой законный запрос — фото профиля. Всё, что заявляет больший размер, отсекаем сразу,
+    # до разбора тела (для запросов без Content-Length то же делает Caddy, см. Caddyfile).
+    max_body = (settings.max_avatar_mb + 1) * 1024 * 1024
+
+    @app.middleware("http")
+    async def limit_request_size(request: Request, call_next):
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > max_body:
+            return JSONResponse(status_code=413, content={"detail": "Запрос слишком большой"})
+        return await call_next(request)
 
     media = Path(settings.media_dir)
     (media / "avatars").mkdir(parents=True, exist_ok=True)

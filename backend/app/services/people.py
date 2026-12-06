@@ -5,7 +5,7 @@ import secrets
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import CheckIn, Friendship, HabitMember, User
+from app.models import CheckIn, Friendship, HabitMember, User, UserBlock
 from app.schemas.user import MeOut, PersonOut
 from app.services import timeutil
 from app.services.age import community_access
@@ -47,6 +47,21 @@ def friend_ids(db: Session, user_id: int) -> set[int]:
 
 def are_friends(db: Session, user_id: int, other_id: int) -> bool:
     return other_id in friend_ids(db, user_id)
+
+
+def blocked_ids(db: Session, user_id: int) -> set[int]:
+    """Те, кого заблокировал человек, и те, кто заблокировал его: друг друга они не видят."""
+    rows = db.execute(
+        select(UserBlock.blocker_id, UserBlock.blocked_id).where(
+            or_(UserBlock.blocker_id == user_id, UserBlock.blocked_id == user_id)
+        )
+    ).all()
+    return {b if a == user_id else a for a, b in rows}
+
+
+def is_blocked_pair(db: Session, user_id: int, other_id: int) -> bool:
+    """Заблокировал ли кто-то из двоих другого. Заблокированный не может ни писать, ни звать в друзья."""
+    return other_id in blocked_ids(db, user_id)
 
 
 def build_me(db: Session, user: User) -> MeOut:
