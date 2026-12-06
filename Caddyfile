@@ -2,5 +2,18 @@
 # Для локальной проверки DOMAIN=localhost (сертификат выпускается локальный).
 {$DOMAIN:localhost} {
 	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# Самое большое, что присылает приложение, это фото профиля (до 5 МБ). Всё больше отсекаем здесь,
+	# не доводя до сервера: так нельзя забить диск огромными загрузками.
+	request_body {
+		max_size 8MB
+	}
+
 	reverse_proxy api:8000
 }
