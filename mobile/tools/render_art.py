@@ -19,6 +19,7 @@ SRC = HERE / "art"
 ASSETS = HERE.parent / "assets" / "images"
 OUT = ASSETS / "illustrations"
 BANNERS = ASSETS / "banners"
+GARDEN = ASSETS / "garden"  # садик главного экрана (рисунки делает tools/make_garden_art.py)
 
 # имя файла без .svg -> (ширина, высота) готового PNG
 SIZES = {
@@ -31,6 +32,17 @@ SIZES = {
     "trophy": (480, 480),
     "tishka_smile": (510, 420),
     "tishka_calm": (510, 420),
+}
+
+# рисунки садика, в три раза крупнее логических размеров (чёткие края на экранах с плотностью 3x)
+GARDEN_SIZES = {
+    "garden_back": (1050, 696),
+    "garden_front": (1050, 696),
+    "garden_cloud": (300, 132),
+    "garden_butterfly": (90, 78),
+    "garden_pot_you": (192, 138),
+    "garden_pot_partner": (192, 138),
+    **{f"garden_plant_{owner}_{stage}": (360, 288) for owner in ("you", "partner") for stage in range(4)},
 }
 
 # баннер -> (цвет слева, цвет справа, иллюстрация)
@@ -82,6 +94,7 @@ def shoot(browser, svg: str, w: int, h: int, path: Path) -> None:
 def main(names: list[str]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     BANNERS.mkdir(parents=True, exist_ok=True)
+    GARDEN.mkdir(parents=True, exist_ok=True)
     everything = not names
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -89,6 +102,9 @@ def main(names: list[str]) -> None:
             if name in SIZES:
                 w, h = SIZES[name]
                 shoot(browser, (SRC / f"{name}.svg").read_text(encoding="utf-8"), w, h, OUT / f"{name}.png")
+        for name, (w, h) in GARDEN_SIZES.items():
+            if name in names or not names:
+                shoot(browser, (SRC / f"{name}.svg").read_text(encoding="utf-8"), w, h, GARDEN / f"{name.removeprefix('garden_')}.png")
         for name, (left, right, art) in BANNER_ART.items():
             if everything or f"banner_{name}" in names:
                 shoot(browser, banner_svg(left, right, art), BANNER_W, BANNER_H, BANNERS / f"{name}.png")

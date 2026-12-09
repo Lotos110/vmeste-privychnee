@@ -289,14 +289,6 @@ def section_header(label: str, action: str | None = None, on_action=None) -> ft.
     return ft.Row(controls, alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
 
 
-def loading() -> ft.Container:
-    return ft.Container(
-        content=ft.ProgressRing(color=theme.PRIMARY),
-        alignment=ft.alignment.center,
-        padding=40,
-    )
-
-
 def empty_state(message: str, art="sprout") -> ft.Container:
     """Пустое состояние: иллюстрация из assets/images/illustrations (sprout, books, friends, bell) и подпись."""
     return ft.Container(

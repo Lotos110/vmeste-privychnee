@@ -1,10 +1,13 @@
 name: Backend tests
 
-# Запускает тесты сервера, когда меняется папка backend/. На Render это никак не влияет.
+# Запускает тесты сервера (папка backend/) и фраз приложения (mobile/tests). На Render это никак не влияет.
 on:
   push:
     paths:
       - "backend/**"
+      - "mobile/garden_text.py"
+      - "mobile/splash_text.py"
+      - "mobile/tests/**"
       - ".github/workflows/backend-tests.yml"
   workflow_dispatch:
 
@@ -33,3 +36,22 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -q
+
+  mobile-texts:
+    # Фразы Тишки и подписи загрузки: чистый Python, Flet для проверки не нужен.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v6
+
+      - name: Install Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install pytest
+        run: python -m pip install pytest
+
+      - name: Run tests
+        run: python -m pytest -q mobile/tests

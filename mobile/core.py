@@ -8,6 +8,7 @@ import api as api_module
 import theme
 from api import Api, ApiError, Storage
 from components import common as ui
+from components.splash import Splash
 
 log = logging.getLogger("vmeste")
 
@@ -39,8 +40,10 @@ class Screen:
 
     def __init__(self, app: "App"):
         self.app = app
+        self._loaded = False
+        self.loader = Splash(app.page)  # бьющееся сердце, пока грузятся данные экрана
         self.content = ft.Column(
-            controls=[ui.loading()],
+            controls=[self.loader.control],
             spacing=16,
             scroll=ft.ScrollMode.AUTO,
             expand=True,
@@ -114,6 +117,8 @@ class Screen:
 
     def refresh(self) -> None:
         """Загружает данные и перерисовывает экран. Безопасно вызывать из потока."""
+        if not self._loaded:
+            self.loader.start()
         try:
             controls = self.body()
         except ApiError as err:
@@ -123,6 +128,8 @@ class Screen:
         except Exception:
             log.exception("Ошибка при построении экрана %s", type(self).__name__)
             controls = [ui.error_box("Что-то пошло не так.", lambda e: self.refresh())]
+        self._loaded = True
+        self.loader.stop()
         self.content.controls = controls
         self.app.page.update()
 
@@ -132,6 +139,7 @@ class App:
         self.page = page
         self.api = Api(Storage(self._client_storage(page)), on_auth_lost=self._auth_lost)
         self.me: dict | None = None
+        self.splash: Splash | None = None
 
     @staticmethod
     def _client_storage(page):
@@ -163,8 +171,11 @@ class App:
         page.on_view_pop = lambda e: self.pop()
 
         page.views.clear()
-        page.views.append(ft.View(route="/", bgcolor=theme.BG, controls=[ui.loading()]))
+        # пока сервер просыпается (на бесплатном Render до минуты), по центру бьётся сердце-логотип
+        self.splash = Splash(page, full=True)
+        page.views.append(ft.View(route="/", bgcolor=theme.BG, padding=0, controls=[self.splash.control]))
         page.update()
+        self.splash.start()
 
         from screens.welcome import WelcomeScreen
 
@@ -194,6 +205,9 @@ class App:
     # ---------- навигация ----------
 
     def show_root(self, screen: Screen) -> None:
+        if self.splash:
+            self.splash.stop()
+            self.splash = None
         self.page.views.clear()
         self.page.views.append(screen.view)
         self.page.update()

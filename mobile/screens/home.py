@@ -1,4 +1,4 @@
-"""Главная: шапка, итог за сегодня, мои привычки, баннеры. Акцент сделан на привычках."""
+"""Главная: шапка, садик с Тишкой (прогресс двоих и общая серия), мои привычки, баннеры."""
 
 from datetime import date, datetime
 
@@ -8,6 +8,7 @@ import theme
 from api import ApiError
 from components import common as ui
 from components.carousel import Carousel, banner
+from components.garden import GardenCard
 from components.habit_card import habit_card
 from core import TAB_PROFILE, TAB_RATING, TAB_SEARCH, Screen
 
@@ -21,6 +22,8 @@ class HomeScreen(Screen):
     def __init__(self, app):
         super().__init__(app)
         self._carousel: Carousel | None = None
+        self._garden: GardenCard | None = None  # живёт, пока жив экран: анимации идут от прежнего состояния
+        self._partner_id: int | None = None  # чей садик показан, если напарников несколько
         self._pop: list[ft.Control] = []  # кнопки-отметки, которые нужно «выпрыгнуть» после показа
         self._popping_ids: set[int] = set()  # привычки, отмеченные только что (по нажатию на кружок)
         self.view.floating_action_button = ft.FloatingActionButton(
@@ -50,8 +53,7 @@ class HomeScreen(Screen):
         for invite in invites:
             controls.append(self._invite_card(invite))
 
-        if habits:
-            controls.append(self._today_card(habits))
+        controls.append(self._garden_card(self._load_garden(habits), habits))
 
         controls.append(
             ft.Row(
@@ -91,9 +93,13 @@ class HomeScreen(Screen):
             self._carousel.stop()  # прежняя карусель больше не нужна: экран перестраивается
             self._carousel = None
         super().refresh()
-        # после показа экрана: карусель начинает листать, а новая отметка «выпрыгивает»
+        # после показа экрана: карусель начинает листать, растение растёт, а новая отметка «выпрыгивает»
         if self._carousel:
             self._carousel.start()
+        if self._garden:
+            self._garden.run_pending()
+            page = self.app.page
+            self._garden.start(is_alive=lambda: bool(page.views) and page.views[-1] is self.view)
         if self._pop:
             for button in self._pop:
                 button.scale = 1
@@ -175,63 +181,43 @@ class HomeScreen(Screen):
             bgcolor=theme.GREEN_SOFT,
         )
 
-    def _today_card(self, habits: list[dict]) -> ft.Container:
-        scheduled = [h for h in habits if h["today_status"] != "off"]
-        done = [h for h in scheduled if h["today_status"] == "done"]
-        pending = [h for h in scheduled if h["today_status"] in ("pending", "missed")]
-        percent = round(100 * len(done) / len(scheduled)) if scheduled else 0
+    def _load_garden(self, habits: list[dict]) -> dict:
+        """Данные садика с сервера. Если садика там нет (старый сервер) или он не отвечает, считаем по привычкам."""
+        params = {"partner_id": self._partner_id} if self._partner_id else None
+        try:
+            return self.app.api.get("/garden", params=params)
+        except ApiError as err:
+            if err.status == 401:
+                raise
+            if err.status == 404 and self._partner_id:  # выбранный напарник больше не в садике
+                self._partner_id = None
+                return self._load_garden(habits)
+            scheduled = [h for h in habits if h["today_status"] != "off"]
+            return {
+                "me_total": len(scheduled),
+                "me_done": sum(1 for h in scheduled if h["today_status"] == "done"),
+                "my_streak": max((h["current_streak"] for h in habits), default=0),
+                "partner": None,
+                "partners": [],
+                "week": [],
+            }
 
-        if not scheduled:
-            return ui.card(
-                ft.Row(
-                    [
-                        ui.illustration("sprout", 56),
-                        ft.Column(
-                            [ui.txt("Сегодня", 18, ui.W_BOLD),
-                             ui.muted("Привычек по расписанию нет. Отдыхайте!", 13)],
-                            spacing=2,
-                            expand=True,
-                        ),
-                    ],
-                    spacing=14,
-                )
-            )
+    def _garden_card(self, garden: dict, habits: list[dict]) -> ft.Control:
+        if self._garden is None:
+            self._garden = GardenCard(self.app, on_invite=self._invite_friend, on_switch=self._switch_partner)
+        missed = any(h["today_status"] == "missed" for h in habits)
+        self._garden.apply(garden, has_habits=bool(habits), missed=missed)
+        return self._garden.control
 
-        ring = ft.Stack(
-            [
-                ft.ProgressRing(value=percent / 100, width=76, height=76, stroke_width=9,
-                                color=theme.GREEN, bgcolor=theme.BORDER),
-                ft.Container(
-                    width=76,
-                    height=76,
-                    alignment=ft.alignment.center,
-                    content=ui.txt(f"{len(done)}/{len(scheduled)}", 17, ui.W_BOLD),
-                ),
-            ],
-            width=76,
-            height=76,
-        )
-        if pending:
-            caption = f"Осталось отметить: {len(pending)}"
-            action = ui.small_button("Отметить привычки", lambda e: self.mark_dialog(pending))
-        else:
-            caption = "Всё отмечено, так держать!"
-            action = ui.muted("Завтра продолжим", 12)
-        return ui.card(
-            ft.Row(
-                [
-                    ring,
-                    ft.Column(
-                        [ui.txt("Сегодня", 20, ui.W_BOLD), ui.muted(caption, 13), action],
-                        spacing=6,
-                        expand=True,
-                    ),
-                ],
-                spacing=16,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            ),
-            padding=18,
-        )
+    def _invite_friend(self) -> None:
+        code = ui.format_code((self.app.me or {}).get("friend_code") or "")
+        if code:
+            self.app.copy(code)
+            self.app.toast(f"Код {code} скопирован: отправьте его другу")
+
+    def _switch_partner(self, user_id: int) -> None:
+        self._partner_id = user_id
+        self.app.page.run_thread(self.refresh)
 
     def _sos_card(self) -> ft.Container:
         from screens.sos import SosScreen
@@ -344,21 +330,8 @@ class HomeScreen(Screen):
         if status == "done":
             api.delete(f"/habits/{habit['id']}/check-ins/{habit['today']}")
         else:
+            if self._garden:
+                self._garden.water()  # Тишка летит поливать, пока сервер принимает отметку
             api.post(f"/habits/{habit['id']}/check-ins", {"status": "done"})
             self._popping_ids = {habit["id"]}  # новая отметка «выпрыгнет» при перерисовке
         self.refresh()
-
-    def mark_dialog(self, pending: list[dict]) -> None:
-        boxes = [(h, ft.Checkbox(label=h["title"], value=True)) for h in pending]
-
-        def apply():
-            for habit, box in boxes:
-                if box.value:
-                    self.app.api.post(f"/habits/{habit['id']}/check-ins", {"status": "done"})
-            self.refresh()
-
-        self.app.dialog(
-            "Что вы сегодня сделали?",
-            ft.Column([box for _, box in boxes], tight=True, scroll=ft.ScrollMode.AUTO),
-            [("Отмена", None), ("Отметить", apply)],
-        )

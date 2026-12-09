@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 232" width="350" height="232">
+  <defs></defs>
+<path d="M4 232 C3 226.6 2 223.9 0.5 223 C5 224.8 6 227.5 7 232z" fill="#6FC08F"/>
+  <path d="M12 232 C11 224.8 10 221.2 8.5 220 C13 222.4 14 226.0 15 232z" fill="#6FC08F"/>
+  <path d="M20 232 C19 227.2 18 224.8 16.5 224 C21 225.6 22 228.0 23 232z" fill="#6FC08F"/>
+  <path d="M66 232 C65 227.8 64 225.7 62.5 225 C67 226.4 68 228.5 69 232z" fill="#6FC08F"/>
+  <path d="M76 232 C75 226.0 74 223.0 72.5 222 C77 224.0 78 227.0 79 232z" fill="#6FC08F"/>
+  <path d="M112 232 C111 227.2 110 224.8 108.5 224 C113 225.6 114 228.0 115 232z" fill="#6FC08F"/>
+  <path d="M164 232 C163 226.6 162 223.9 160.5 223 C165 224.8 166 227.5 167 232z" fill="#6FC08F"/>
+  <path d="M206 232 C205 227.2 204 224.8 202.5 224 C207 225.6 208 228.0 209 232z" fill="#6FC08F"/>
+  <path d="M238 232 C237 226.0 236 223.0 234.5 222 C239 224.0 240 227.0 241 232z" fill="#6FC08F"/>
+  <path d="M252 232 C251 227.8 250 225.7 248.5 225 C253 226.4 254 228.5 255 232z" fill="#6FC08F"/>
+  <path d="M292 232 C291 226.6 290 223.9 288.5 223 C293 224.8 294 227.5 295 232z" fill="#6FC08F"/>
+  <path d="M320 232 C319 224.8 318 221.2 316.5 220 C321 222.4 322 226.0 323 232z" fill="#6FC08F"/>
+  <path d="M332 232 C331 227.2 330 224.8 328.5 224 C333 225.6 334 228.0 335 232z" fill="#6FC08F"/>
+  <path d="M344 232 C343 226.0 342 223.0 340.5 222 C345 224.0 346 227.0 347 232z" fill="#6FC08F"/>
+  <g transform="translate(318 219)"><path d="M-9 8 C-9 4 -5 3 0 3 H7 C9 3 10 5 8 7 C6 8 -4 9 -9 8z" fill="#F2D7BE"/><path d="M6 4 L8 -3" stroke="#F2D7BE" stroke-width="1.4" stroke-linecap="round"/><path d="M9 5 L13 0" stroke="#F2D7BE" stroke-width="1.4" stroke-linecap="round"/><circle cx="-2" cy="-1" r="7.5" fill="#FFB26B"/><circle cx="-2" cy="-1" r="4.6" fill="none" stroke="#E58A3A" stroke-width="1.5"/><circle cx="-2" cy="-1" r="1.6" fill="#E58A3A"/></g>
+  <g transform="translate(30 225)"><ellipse cx="0" cy="0" rx="4.6" ry="3.8" fill="#E5484D"/><path d="M0 -3.8 V3.8" stroke="#1F2340" stroke-width="0.9"/><circle cx="-1.8" cy="-0.8" r="0.9" fill="#1F2340"/><circle cx="1.9" cy="1" r="0.9" fill="#1F2340"/><circle cx="0" cy="-4.2" r="1.7" fill="#1F2340"/></g>
+</svg>

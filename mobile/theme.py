@@ -22,6 +22,7 @@ BUTTON_SHADOW = "#476C5CE7"  # формат #AARRGGBB: фиолетовая те
 
 GREEN = "#3CB878"
 GREEN_LIGHT = "#8FD9AE"
+GREEN_DARK = "#2FA57A"  # зелёный напарника в садике: точки, подписи
 GREEN_SOFT = "#E3F6EB"
 
 ORANGE = "#FF8A3D"
@@ -34,8 +35,9 @@ RED_SOFT = "#FDE8E9"
 BG = "#F6F6FC"
 CARD = "#FFFFFF"
 TEXT = "#1F2340"
-MUTED = "#8A8FA8"
+MUTED = "#686D8C"  # было #8A8FA8 (контраст 3.2:1); теперь 5:1 на белом, читается на солнце
 BORDER = "#ECECF5"
+CHECK_RING = "#A9AECB"  # кружок «ещё не отмечено»: BORDER слишком бледный, его не видно на белом
 WHITE = "#FFFFFF"
 SHADOW = "#141F2340"  # формат #AARRGGBB: тень с прозрачностью около 8%
 

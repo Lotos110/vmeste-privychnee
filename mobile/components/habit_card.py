@@ -1,12 +1,9 @@
-"""Карточка привычки (главная и профиль) и кнопка-отметка."""
+"""Карточка привычки на главном экране и кнопка-отметка (стиль «Садик с Тишкой»: просто и крупно)."""
 
 import flet as ft
 
 import theme
 from components import common as ui
-
-WEEKDAY_LETTERS = ["П", "В", "С", "Ч", "П", "С", "В"]  # Пн ... Вс
-
 
 def category_colors(category: str | None) -> tuple[str, str]:
     return theme.CATEGORY_COLORS.get(category or "", theme.DEFAULT_CATEGORY_COLORS)
@@ -22,121 +19,90 @@ def partners_of(habit: dict) -> list[dict]:
     return [m for m in habit["members"] if not m["is_me"] and m["status"] == "active"]
 
 
-def check_button(status: str, on_click, size=34, pop=False) -> ft.Container:
-    """Кружок отметки: выполнено / срыв / ждёт отметки / сегодня отдых.
+def check_button(status: str, on_click, size=44, pop=False) -> ft.Container:
+    """Кружок отметки: выполнено (фиолетовый, цвет «Тебя» в садике) / срыв / ждёт отметки / сегодня отдых.
 
     pop=True: «выполнено» рисуется уменьшенным и с анимацией; чтобы кружок «выпрыгнул»,
     после показа экрана ему нужно выставить scale = 1 (это делает HomeScreen).
     """
-    common = dict(width=size, height=size, border_radius=size / 2, alignment=ft.alignment.center, on_click=on_click)
+    common = dict(width=size, height=size, border_radius=size / 2, alignment=ft.alignment.center, on_click=on_click, ink=True)
     if status == "done":
         extra = {}
         if pop:
             extra = dict(scale=0.3, animate_scale=ft.Animation(450, ft.AnimationCurve.ELASTIC_OUT))
         return ft.Container(
-            bgcolor=theme.GREEN,
-            content=ft.Icon(ui.icon("CHECK"), color=theme.WHITE, size=size * 0.58),
+            gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right, colors=theme.BUTTON_GRADIENT),
+            shadow=ft.BoxShadow(blur_radius=12, color=theme.BUTTON_SHADOW, offset=ft.Offset(0, 4)),
+            content=ft.Icon(ui.icon("CHECK"), color=theme.WHITE, size=size * 0.55),
+            tooltip="Снять отметку",
             **common,
             **extra,
         )
     if status == "missed":
-        return ft.Container(bgcolor=theme.RED_SOFT, content=ft.Icon(ui.icon("CLOSE"), color=theme.RED, size=size * 0.58), **common)
+        return ft.Container(bgcolor=theme.RED_SOFT, content=ft.Icon(ui.icon("CLOSE"), color=theme.RED, size=size * 0.52), **common)
     if status == "off":
-        return ft.Container(bgcolor=theme.BG, content=ft.Icon(ui.icon("BEDTIME"), color=theme.MUTED, size=size * 0.52), **common)
-    return ft.Container(border=ft.border.all(2, theme.BORDER), **common)
+        return ft.Container(bgcolor=theme.BG, content=ft.Icon(ui.icon("BEDTIME"), color=theme.MUTED, size=size * 0.5), **common)
+    return ft.Container(border=ft.border.all(2, theme.CHECK_RING), tooltip="Отметить", **common)
 
 
 def streak_text(current: int) -> str:
     return f"{ui.days_text(current)} подряд" if current > 0 else "Начните серию"
 
 
-def week_strip(days: list[dict], today: str | None) -> ft.Row:
-    """Семь кружков за последние 7 дней: выполнено, срыв, ждёт отметки, не по расписанию."""
-    cells = []
-    for day in days:
-        status = day["status"]
-        is_today = day["date"] == today
-        letter = WEEKDAY_LETTERS[day["weekday"] % 7]
-        if status == "done":
-            bg, fg = theme.GREEN, theme.WHITE
-        elif status == "missed":
-            bg, fg = theme.RED_SOFT, theme.RED
-        elif status == "off":
-            bg, fg = None, theme.BORDER
-        else:
-            bg, fg = None, theme.MUTED
-        border = None
-        if is_today and bg is None:
-            border = ft.border.all(1.5, theme.PRIMARY)
-        elif status == "none":
-            border = ft.border.all(1.2, theme.BORDER)
-        cells.append(
-            ft.Container(
-                width=22,
-                height=22,
-                border_radius=11,
-                bgcolor=bg,
-                border=border,
-                alignment=ft.alignment.center,
-                content=ui.txt(letter, 10, ui.W_BOLD if bg else None, fg),
-            )
-        )
-    return ft.Row(cells, spacing=6)
+def partner_badge(partner: dict, size=30) -> ft.Container:
+    """Кружок напарника с первой буквой имени: сделал сегодня (зелёный, с галочкой) или ещё нет (бледный)."""
+    done = partner.get("today_status") == "done"
+    initial = (partner.get("name") or "?")[:1].upper()
+    circle = ft.Container(
+        width=size, height=size, border_radius=size / 2, alignment=ft.alignment.center,
+        bgcolor=theme.GREEN_SOFT if done else theme.WHITE,
+        border=ft.border.all(2, theme.GREEN_DARK if done else theme.CHECK_RING),
+        content=ui.txt(initial, 13, ui.W_BOLD, theme.GREEN_DARK if done else theme.MUTED),
+        tooltip=f"{partner.get('name', '')}: " + ("сделано" if done else "ещё нет"),
+    )
+    if not done:
+        return circle
+    tick = ft.Container(
+        width=14, height=14, border_radius=7, bgcolor=theme.GREEN_DARK, alignment=ft.alignment.center,
+        border=ft.border.all(1.5, theme.WHITE), right=-2, bottom=-2,
+        content=ft.Icon(ui.icon("CHECK"), color=theme.WHITE, size=9),
+    )
+    return ft.Container(content=ft.Stack([circle, tick], width=size, height=size, clip_behavior=ft.ClipBehavior.NONE),
+                        width=size, height=size)
 
 
 def habit_card(app, habit: dict, on_open, on_toggle, pop=False) -> tuple[ft.Container, ft.Container]:
     """Возвращает (карточку, кнопку-отметку): кнопка нужна экрану для анимации «выпрыгивания»."""
     bg, fg = habit_colors(habit)
     partners = partners_of(habit)
-    if partners:
-        subtitle = "Вместе с: " + ", ".join(p["name"] for p in partners)
-    else:
-        subtitle = habit.get("goal") or "Пока без напарника"
-    planned = habit.get("week_planned") or 0
-    percent = round(100 * habit.get("week_done", 0) / planned) if planned else 0
-    week_days = habit.get("week_days") or []  # у старого сервера поля нет: тогда обычная полоска
-    button = check_button(habit["today_status"], on_toggle, size=42, pop=pop)
-
-    progress = week_strip(week_days, habit.get("today")) if week_days else ui.progress(percent)
+    sub = [ui.muted(streak_text(habit["current_streak"]), 12.5, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]
+    if partners and (habit.get("shared_streak") or 0) > 0:
+        sub.append(
+            ft.Row(
+                [ft.Icon(ui.icon("LOCAL_FIRE_DEPARTMENT"), color=theme.ORANGE, size=13),
+                 ui.muted(f"вместе {ui.days_text(habit['shared_streak'])}", 12.5, max_lines=1)],
+                spacing=3,
+            )
+        )
+    badges: list[ft.Control] = [partner_badge(p) for p in partners[:2]]
+    if len(partners) > 2:
+        badges.append(ui.muted(f"+{len(partners) - 2}", 12))
+    button = check_button(habit["today_status"], on_toggle, pop=pop)
     card = ui.card(
         ft.Row(
             [
-                ui.circle_icon(habit.get("icon") or "CHECK_CIRCLE_OUTLINE", bg, fg, 54),
+                ui.circle_icon(habit.get("icon") or "CHECK_CIRCLE_OUTLINE", bg, fg, 50),
                 ft.Column(
-                    [
-                        ft.Row(
-                            [
-                                ui.txt(habit["title"], 17, ui.W_BOLD, expand=True, max_lines=1,
-                                       overflow=ft.TextOverflow.ELLIPSIS),
-                                button,
-                            ],
-                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        ),
-                        ui.muted(subtitle, 12, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                        progress,
-                        ft.Row(
-                            [
-                                ui.muted(streak_text(habit["current_streak"]), 12),
-                                ft.Row(
-                                    [
-                                        ft.Icon(ui.icon("LOCAL_FIRE_DEPARTMENT"), color=theme.ORANGE, size=14),
-                                        ui.muted(f"Рекорд: {ui.days_text(habit['best_streak'])}", 12),
-                                    ],
-                                    spacing=2,
-                                ),
-                            ],
-                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        ),
-                    ],
-                    spacing=7,
-                    expand=True,
+                    [ui.txt(habit["title"], 16.5, ui.W_BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), *sub],
+                    spacing=2, expand=True,
                 ),
+                *badges,
+                button,
             ],
-            vertical_alignment=ft.CrossAxisAlignment.START,
-            spacing=14,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=10,
         ),
-        padding=16,
+        padding=ft.padding.symmetric(horizontal=14, vertical=13),
         on_click=on_open,
-        opacity=0.78 if habit["today_status"] == "done" else 1.0,  # выполненные чуть бледнее: взгляд идёт к тем, что ждут
     )
     return card, button
