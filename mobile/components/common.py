@@ -59,7 +59,8 @@ def muted(value: str, size=13, **kwargs) -> ft.Text:
     return txt(value, size, color=theme.MUTED, **kwargs)
 
 
-def card(content, padding=16, on_click=None, bgcolor=theme.CARD, radius=20, **kwargs) -> ft.Container:
+def card(content, padding=16, on_click=None, bgcolor=theme.CARD, radius=20, flat=False, **kwargs) -> ft.Container:
+    """Белая карточка с мягкой тенью; flat=True без тени (для цветных плашек на фоне)."""
     return ft.Container(
         content=content,
         padding=padding,
@@ -67,7 +68,7 @@ def card(content, padding=16, on_click=None, bgcolor=theme.CARD, radius=20, **kw
         border_radius=radius,
         on_click=on_click,
         ink=on_click is not None,
-        shadow=ft.BoxShadow(blur_radius=16, color=theme.SHADOW, offset=ft.Offset(0, 4)),
+        shadow=None if flat else ft.BoxShadow(blur_radius=16, color=theme.SHADOW, offset=ft.Offset(0, 4)),
         **kwargs,
     )
 

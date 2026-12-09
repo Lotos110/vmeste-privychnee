@@ -36,6 +36,8 @@ PLANT_W, PLANT_H, PLANT_BOTTOM = 120, 96, 188  # корень растения �
 TISHKA_W = 84
 TISHKA_H = round(TISHKA_W * 420 / 510)
 TISHKA_TOP = 54
+# точки парения бабочки: сдвиг от её места в долях размера (22×19 px), то есть всего несколько пикселей
+BUTTERFLY_PATH = [ft.Offset(0, 0), ft.Offset(0.55, -0.45), ft.Offset(1.1, 0.1), ft.Offset(0.5, 0.55)]
 YOU_X, PARTNER_X = 0.257, 0.749  # где стоят горшки: доли ширины сцены
 CELEBRATED_KEY = "vmeste.garden.celebrated"
 WEEK_LETTERS = ["П", "В", "С", "Ч", "П", "С", "В"]
@@ -172,9 +174,9 @@ class GardenCard:
             content=ft.Icon(ui.icon("PERSON_ADD"), color=theme.PRIMARY, size=19), tooltip="Позвать друга",
             on_click=lambda e: self.on_invite(), animate_scale=ft.Animation(900, ft.AnimationCurve.EASE_IN_OUT),
         )
-        self.butterfly = ft.Image(src=IMG + "butterfly.png", left=W * 0.34, top=128, width=22, height=19,
-                                  animate_position=ft.Animation(3000, ft.AnimationCurve.EASE_IN_OUT),
-                                  scale=ft.Scale(scale_x=1, scale_y=1), animate_scale=ft.Animation(260))
+        # бабочка не летает по сцене, а лениво парит у цветка (сдвиг в долях её размера), как Тишка
+        self.butterfly = ft.Image(src=IMG + "butterfly.png", left=W * 0.34, top=124, width=22, height=19,
+                                  offset=ft.Offset(0, 0), animate_offset=ft.Animation(3200, ft.AnimationCurve.EASE_IN_OUT))
         self.sparks = [
             ft.Container(left=x, top=y, opacity=0, scale=0.6, animate_opacity=ft.Animation(700, ft.AnimationCurve.EASE_IN_OUT),
                          animate_scale=ft.Animation(700, ft.AnimationCurve.EASE_OUT_BACK),
@@ -419,7 +421,7 @@ class GardenCard:
 
     def _stats(self, garden: dict) -> ft.Container:
         partner = garden.get("partner")
-        week = self._week(garden.get("week") or [], solo=not partner)
+        days = garden.get("week") or []  # на старом сервере недели нет: тогда и подписи «Эта неделя» не нужно
         if partner:
             streak = garden.get("together_streak", 0)
             best = garden.get("best_together_streak", 0)
@@ -445,17 +447,12 @@ class GardenCard:
                 self._tile("PERSON_ADD", theme.GREEN_DARK, theme.GREEN_SOFT, "Друг", "вдвоём привычнее"),
             ]
             caption = "Эта неделя"
+        rows: list[ft.Control] = [ft.Row(tiles, spacing=8, vertical_alignment=ft.CrossAxisAlignment.START)]
+        if days:
+            rows += [ft.Divider(height=1, color=theme.BORDER), ui.muted(caption, 11), self._week(days, solo=not partner)]
         return ft.Container(
             bgcolor="#F6F5FF", border_radius=20, padding=ft.padding.symmetric(horizontal=14, vertical=12),
-            content=ft.Column(
-                [
-                    ft.Row(tiles, spacing=8, vertical_alignment=ft.CrossAxisAlignment.START),
-                    ft.Divider(height=1, color=theme.BORDER),
-                    ui.muted(caption, 11),
-                    week,
-                ],
-                spacing=8,
-            ),
+            content=ft.Column(rows, spacing=8),
         )
 
     # ---------- что играет после показа ----------
@@ -674,11 +671,9 @@ class GardenCard:
             self.cloud_a.left = W - 100 if right else W - 130
             self.cloud_b.left = 66 if right else 96
             changed = True
-        if n % 4 == 0:  # бабочка перелетает
-            self.butterfly.left = random.uniform(14, W - 40)
-            self.butterfly.top = random.uniform(112, 168)
+        if n % 4 == 0:  # бабочка плавно перепархивает между четырьмя точками рядом с цветком
+            self.butterfly.offset = BUTTERFLY_PATH[(n // 4) % len(BUTTERFLY_PATH)]
             changed = True
-        self.butterfly.scale = ft.Scale(scale_x=0.55 if n % 2 else 1, scale_y=1)
         if self.stars and self.stars[0].opacity:  # звёзды мерцают
             for i, star in enumerate(self.stars):
                 star.opacity = 0.45 if (n + i) % 3 == 0 else 0.95

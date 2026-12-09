@@ -1,6 +1,7 @@
 """Каркас приложения: навигация, диалоги, обработка ошибок, базовый класс экрана."""
 
 import logging
+import threading
 
 import flet as ft
 
@@ -11,6 +12,9 @@ from components import common as ui
 from components.splash import Splash
 
 log = logging.getLogger("vmeste")
+
+SIDE_PADDING = 16  # поля слева и справа внутри прокручиваемого списка (так полоса прокрутки у самого края экрана)
+LOADER_DELAY = 0.45  # секунд: если данные пришли быстрее, загрузки на экране не видно вовсе
 
 # Вкладки нижнего меню. Номер вкладки (tab_index у экрана, аргумент open_tab) — место в этом списке:
 # 0 Главная, 1 Поиск, 2 Рейтинг, 3 Статьи, 4 Профиль.
@@ -30,6 +34,15 @@ def visible_tabs(me: dict | None) -> list[int]:
     return [i for i in range(len(TABS)) if i not in hidden]
 
 
+def tabs_for(me: dict | None, tab_index: int) -> list[int]:
+    """Вкладки в нижнем меню экрана tab_index: видимые человеку плюс сама эта вкладка."""
+    shown = visible_tabs(me)
+    if tab_index not in shown:
+        shown.append(tab_index)
+        shown.sort()
+    return shown
+
+
 class Screen:
     """Экран = View + загрузка данных. Наследник переопределяет body()."""
 
@@ -41,13 +54,12 @@ class Screen:
     def __init__(self, app: "App"):
         self.app = app
         self._loaded = False
-        self.loader = Splash(app.page)  # бьющееся сердце, пока грузятся данные экрана
-        self.content = ft.Column(
-            controls=[self.loader.control],
-            spacing=16,
-            scroll=ft.ScrollMode.AUTO,
-            expand=True,
-        )
+        self._load_token: object | None = None
+        self.loader = Splash(app.page)  # бьющееся сердце, если данные экрана грузятся дольше мгновения
+        # Список прокручивается на всю ширину экрана, а поля заданы внутри него (show): тогда полоса
+        # прокрутки стоит у самого края, а не посреди экрана.
+        self.content = ft.Column(controls=[], spacing=16, scroll=ft.ScrollMode.AUTO, expand=True)
+        self.nav_tabs = tuple(tabs_for(app.me, self.tab_index)) if self.tab_index is not None else ()
         self.view = ft.View(
             route=f"/{type(self).__name__.lower()}",
             bgcolor=theme.BG,
@@ -58,11 +70,7 @@ class Screen:
             controls=[
                 ft.SafeArea(
                     expand=True,
-                    content=ft.Container(
-                        expand=True,
-                        padding=ft.padding.only(left=16, right=16, top=8),
-                        content=self.content,
-                    ),
+                    content=ft.Container(expand=True, padding=ft.padding.only(top=8), content=self.content),
                 )
             ],
         )
@@ -98,10 +106,7 @@ class Screen:
     def _build_nav(self):
         if self.tab_index is None:
             return None
-        shown = visible_tabs(self.app.me)
-        if self.tab_index not in shown:
-            shown.append(self.tab_index)
-            shown.sort()
+        shown = list(self.nav_tabs)
         return ft.NavigationBar(
             selected_index=shown.index(self.tab_index),
             bgcolor=theme.CARD,
@@ -115,23 +120,52 @@ class Screen:
             ],
         )
 
+    def show(self, controls: list[ft.Control]) -> None:
+        """Ставит содержимое экрана. Поля по бокам лежат на обёртках, их переиспользуем, чтобы
+        долгоживущие элементы (садик) не пересоздавались и их анимации шли от прежнего состояния."""
+        old = {id(w.content): w for w in self.content.controls if isinstance(w, ft.Container)}
+        self.content.controls = [
+            old.get(id(c)) or ft.Container(content=c, padding=ft.padding.symmetric(horizontal=SIDE_PADDING))
+            for c in controls
+        ]
+
     def refresh(self) -> None:
-        """Загружает данные и перерисовывает экран. Безопасно вызывать из потока."""
+        """Загружает данные и перерисовывает экран. Безопасно вызывать из потока.
+
+        Уже открытая вкладка показывает прежнее содержимое сразу и тихо обновляется. Сердце-загрузка
+        появляется только при первом показе и только если данные грузятся дольше LOADER_DELAY.
+        """
+        token = object()
+        self._load_token = token
         if not self._loaded:
-            self.loader.start()
+            threading.Timer(LOADER_DELAY, self._show_loader, args=(token,)).start()
         try:
             controls = self.body()
         except ApiError as err:
             if err.status == 401:  # сессия потеряна, приложение уже вернуло на экран входа
+                self._load_token = None
+                self.loader.stop()
                 return
             controls = [ui.error_box(err.message, lambda e: self.refresh())]
         except Exception:
             log.exception("Ошибка при построении экрана %s", type(self).__name__)
             controls = [ui.error_box("Что-то пошло не так.", lambda e: self.refresh())]
+        if self._load_token is token:
+            self._load_token = None
         self._loaded = True
         self.loader.stop()
-        self.content.controls = controls
+        self.show(controls)
         self.app.page.update()
+
+    def _show_loader(self, token: object) -> None:
+        if self._load_token is not token or self._loaded:
+            return
+        try:
+            self.content.controls = [self.loader.control]
+            self.loader.start()
+            self.app.page.update()
+        except Exception:
+            log.debug("Не удалось показать загрузку", exc_info=True)
 
 
 class App:
@@ -140,6 +174,7 @@ class App:
         self.api = Api(Storage(self._client_storage(page)), on_auth_lost=self._auth_lost)
         self.me: dict | None = None
         self.splash: Splash | None = None
+        self._tabs: dict[int, Screen] = {}  # открытые вкладки: при возврате показываются сразу, без загрузки
 
     @staticmethod
     def _client_storage(page):
@@ -221,7 +256,11 @@ class App:
         from screens.rating import RatingScreen
 
         screens = [HomeScreen, FeedScreen, RatingScreen, ArticlesScreen, ProfileScreen]
-        self.show_root(screens[index](self))
+        screen = self._tabs.get(index)
+        # вкладку делаем заново, если изменился состав нижнего меню (например, «Поиск» скрыт по возрасту)
+        if screen is None or screen.nav_tabs != tuple(tabs_for(self.me, index)):
+            screen = self._tabs[index] = screens[index](self)
+        self.show_root(screen)
 
     def push(self, screen: Screen) -> None:
         self.page.views.append(screen.view)
@@ -249,6 +288,7 @@ class App:
 
     def after_auth(self, user: dict) -> None:
         self.me = user
+        self._tabs.clear()  # данные прежнего человека не должны мелькнуть новому
         self.open_tab(0)
 
     def logout(self) -> None:
@@ -259,6 +299,7 @@ class App:
         from screens.welcome import WelcomeScreen
 
         self.me = None
+        self._tabs.clear()
         self.show_root(WelcomeScreen(self))
 
     # ---------- обработка ошибок и уведомления ----------

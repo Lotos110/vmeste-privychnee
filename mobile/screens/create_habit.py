@@ -87,7 +87,7 @@ class TemplatePickerScreen(Screen):
         )
 
     def _redraw(self) -> None:
-        self.content.controls = self.render()
+        self.show(self.render())
         self.app.page.update()
 
     def set_tab(self, index: int) -> None:

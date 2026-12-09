@@ -79,7 +79,7 @@ class SosScreen(Screen):
         return controls
 
     def show_scene(self) -> None:
-        self.content.controls = self.render()
+        self.show(self.render())
         self.app.page.update()
         self._after_render()
 
@@ -149,7 +149,7 @@ class SosScreen(Screen):
             names = ", ".join(p["name"] for p in partners_of(habit))
             controls.append(ui.soft_button(f"{habit['title']}: {names}", lambda e, h=habit: self.confirm_send(h)))
         controls.append(ui.outline_button("Назад", lambda e: self.show_scene()))
-        self.content.controls = controls
+        self.show(controls)
         self.app.page.update()
 
     def confirm_send(self, habit: dict) -> None:

@@ -49,13 +49,18 @@ def greeting(hour: int) -> str:
     return GREETINGS[period(hour)]
 
 
-def caption(step: int, elapsed: float, hour: int) -> str:
-    """Подпись для шага step (0, 1, 2 ...), когда ожидание длится elapsed секунд."""
-    if step <= 0:
+def caption(step: int, elapsed: float, hour: int, greet: bool = True, seed: int = 0) -> str:
+    """Подпись для шага step (0, 1, 2 ...), когда ожидание длится elapsed секунд.
+
+    greet=True: первой идёт приветствие по времени суток (так на заставке при запуске приложения).
+    greet=False: приветствия нет, подписи начинаются с другого места (seed), чтобы загрузки разных вкладок
+    не повторяли одну и ту же фразу. Приветствие звучит один раз, при запуске.
+    """
+    if greet and step <= 0:
         return greeting(hour)
-    if elapsed >= VERY_SLOW_AFTER and step % 3 == 0:
+    if elapsed >= VERY_SLOW_AFTER and step % 3 == 0 and step > 0:
         return VERY_SLOW_LINE
-    if elapsed >= SLOW_AFTER and step % 3 == 0:
+    if elapsed >= SLOW_AFTER and step % 3 == 0 and step > 0:
         return SLOW_LINE
     cycle = [TIME_LINES[period(hour)]] + ROTATION
-    return cycle[(step - 1) % len(cycle)]
+    return cycle[((step - 1) if greet else (step + seed)) % len(cycle)]

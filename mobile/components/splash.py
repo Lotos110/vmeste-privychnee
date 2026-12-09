@@ -4,10 +4,11 @@
 честным: сначала приветствие по времени суток («Доброе утро!»), потом тёплые фразы, а когда ждать уже
 долго, объяснение, что происходит (тексты в splash_text.py).
 
-Splash(page, full=True) занимает весь экран (запуск приложения), Splash(page) стоит на месте данных
-экрана, пока они загружаются. start() запускает биение и смену подписей в потоке, stop() останавливает.
+Splash(page, full=True) занимает весь экран (запуск приложения) и начинает с приветствия. Splash(page)
+стоит на месте данных экрана, если они грузятся дольше мгновения, и приветствия не повторяет. start() запускает биение и смену подписей в потоке, stop() останавливает.
 """
 
+import random
 import threading
 import time
 from datetime import datetime
@@ -27,6 +28,8 @@ class Splash:
     def __init__(self, page, full: bool = False):
         self.page = page
         self.full = full
+        self.greet = full  # «Доброе утро» только на заставке при запуске, на вкладках его нет
+        self.seed = random.randrange(8)
         self._running = False
         self._started = 0.0
         size = 104 if full else 76
@@ -37,7 +40,8 @@ class Splash:
             animate_scale=BEAT, animate_opacity=ft.Animation(170),
         )
         self.heart = ft.Container(content=ui.logo_mark(size), scale=1, animate_scale=BEAT)
-        self.caption = ui.txt(splash_text.caption(0, 0, datetime.now().hour), 16, ui.W_SEMI, text_align=ft.TextAlign.CENTER)
+        self.caption = ui.txt(splash_text.caption(0, 0, datetime.now().hour, self.greet, self.seed), 16, ui.W_SEMI,
+                              text_align=ft.TextAlign.CENTER)
         self.caption_switch = ft.AnimatedSwitcher(
             content=self.caption, transition=ft.AnimatedSwitcherTransition.FADE, duration=450, reverse_duration=250,
         )
@@ -83,7 +87,8 @@ class Splash:
                 if time.monotonic() >= next_caption and self._running:
                     step += 1
                     next_caption = time.monotonic() + CAPTION_EVERY
-                    self._set_caption(splash_text.caption(step, time.monotonic() - self._started, datetime.now().hour))
+                    self._set_caption(splash_text.caption(step, time.monotonic() - self._started, datetime.now().hour,
+                                                          self.greet, self.seed))
         except Exception:
             pass  # экран уже закрыт: останавливаемся тихо
         finally:

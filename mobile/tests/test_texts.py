@@ -97,3 +97,18 @@ def test_splash_captions():
     assert st.caption(3, 3, 8) != st.SLOW_LINE  # объяснение только когда ждать уже долго
     assert st.caption(6, 45, 8) == st.VERY_SLOW_LINE
     assert len({st.caption(n, 0, 12) for n in range(1, 30)}) == len(st.ROTATION) + 1
+
+
+def test_tab_loader_never_greets():
+    """Приветствие звучит только на заставке при запуске: на загрузке вкладок его нет, сколько бы она ни шла."""
+    greetings = set(st.GREETINGS.values())
+    for hour in (3, 9, 14, 20):
+        for seed in range(8):
+            for step in range(60):
+                assert st.caption(step, step * 3.0, hour, greet=False, seed=seed) not in greetings
+
+
+def test_startup_splash_greets_first():
+    for hour in range(24):
+        assert st.caption(0, 0, hour) == st.greeting(hour)
+        assert st.caption(1, 3, hour) not in set(st.GREETINGS.values())
