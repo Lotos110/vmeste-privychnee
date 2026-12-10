@@ -49,3 +49,7 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["B008", "E501"]  # Depends(...) в аргументах — норма для FastAPI; длину строк не режем
+
+[tool.ruff.lint.isort]
+# Папка alembic/ с миграциями лежит рядом с app/, и без этой строки ruff принимает пакет alembic за свой
+known-third-party = ["alembic"]

@@ -1,8 +1,7 @@
 """Общие мелочи для тестов рейтинга и ленты."""
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
-UTC = timezone.utc
 D = datetime(2026, 10, 7, 10, 0, tzinfo=UTC)  # среда
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 ADULT = "1990-05-17"

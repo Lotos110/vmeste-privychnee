@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
 from PIL import Image
@@ -6,7 +6,6 @@ from PIL import Image
 from app.db import SessionLocal
 from app.models import User
 
-UTC = timezone.utc
 D = datetime(2026, 10, 7, 10, 0, tzinfo=UTC)  # среда
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 

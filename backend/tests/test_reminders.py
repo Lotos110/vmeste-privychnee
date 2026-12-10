@@ -1,9 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.db import SessionLocal
 from app.services.reminders import run_reminders
 
-UTC = timezone.utc
 D = datetime(2026, 10, 5, 8, 0, tzinfo=UTC)  # понедельник
 
 

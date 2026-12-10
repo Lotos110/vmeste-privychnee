@@ -1,7 +1,7 @@
 """Пароли (Argon2) и токены (JWT)."""
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
@@ -52,7 +52,7 @@ def create_token(user_id: int, token_type: str, token_version: int) -> str:
     )
     # Реальное время, а не timeutil.utcnow(): срок токена не должен зависеть от подмены
     # «текущего дня» в тестах.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "type": token_type,
