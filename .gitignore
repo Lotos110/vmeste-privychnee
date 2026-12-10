@@ -17,3 +17,8 @@ backend/media/avatars/
 venv/
 mobile/build/
 mobile/storage/
+
+# Ключи подписи Android не должны попадать в репозиторий (они хранятся в секретах GitHub)
+*.jks
+*.p12
+*.keystore

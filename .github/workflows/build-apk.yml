@@ -32,8 +32,35 @@ jobs:
       - name: Show Flet version
         run: flet --version
 
+      - name: Stamp build number
+        # Номер и коммит видны в приложении («Профиль», внизу): сразу понятно, какая версия установлена.
+        run: |
+          printf 'BUILD_LABEL = "сборка %s, %s"\n' "$RUN_NUMBER" "${GITHUB_SHA::7}" > build_info.py
+          cat build_info.py
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+
+      - name: Prepare signing key
+        # Без своего ключа Android-сборка подписывается временным, который на каждом запуске другой,
+        # и телефон не ставит новую версию поверх старой («приложение не установлено»).
+        # Постоянный ключ лежит в секретах репозитория (ANDROID_KEYSTORE_BASE64 и др.).
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.p12"
+            echo "SIGNING_ARGS=--android-signing-key-store $RUNNER_TEMP/upload-keystore.p12" >> "$GITHUB_ENV"
+            echo "APK будет подписан постоянным ключом."
+          else
+            echo "::warning::Секрет ANDROID_KEYSTORE_BASE64 не задан: APK подписан временным ключом, новую версию придётся ставить, удалив старую."
+          fi
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+
       - name: Build APK
-        run: flet build apk --build-number ${{ github.run_number }} --skip-flutter-doctor --verbose
+        run: flet build apk --build-number ${{ github.run_number }} $SIGNING_ARGS --skip-flutter-doctor --verbose
+        env:
+          # пароли Flet берёт из этих переменных; в журнале GitHub их значения скрыты
+          FLET_ANDROID_SIGNING_KEY_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FLET_ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
       - name: Save APK
         uses: actions/upload-artifact@v7

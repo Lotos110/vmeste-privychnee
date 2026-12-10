@@ -5,6 +5,7 @@ from datetime import datetime
 import flet as ft
 
 import theme
+from build_info import BUILD_LABEL
 from components import common as ui
 from components.date_input import DateInput
 from core import TAB_PROFILE, Screen
@@ -94,6 +95,7 @@ class ProfileScreen(Screen):
             ui.soft_button("Редактировать профиль", lambda e: app.push(EditProfileScreen(app, me))),
             ui.danger_button("Выйти", lambda e: app.confirm("Выйти из аккаунта?", "Вы сможете войти снова в любой момент.",
                                                             "Выйти", app.logout)),
+            ui.muted(f"Версия приложения: {BUILD_LABEL}", 11, text_align=ft.TextAlign.CENTER),
             ui.spacer(8),
         ]
         return controls
